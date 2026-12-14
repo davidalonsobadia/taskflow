@@ -266,6 +266,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/qa-scratch" "$RUNNER_TEMP/qa-artifacts"
           echo "QA_SCRATCH_DIR=$RUNNER_TEMP/qa-scratch" >> "$GITHUB_ENV"
           echo "QA_ARTIFACTS_DIR=$RUNNER_TEMP/qa-artifacts" >> "$GITHUB_ENV"
+          # Absolute on purpose: the Tester's shell is often in backend/ or
+          # frontend/ when it writes the verdict, and a relative path then lands
+          # where the gate does not look.
+          echo "QA_VERDICT_FILE=$GITHUB_WORKSPACE/qa-verdict.txt" >> "$GITHUB_ENV"
 
       # Computed here (instead of a `cond && 'a' || 'b'` expression inline in the
       # prompt below) so the prompt stays a plain string substitution — easier to
@@ -297,6 +301,7 @@ jobs:
           QA_API_KEY: ${{ env.QA_API_KEY }}
           QA_SCRATCH_DIR: ${{ env.QA_SCRATCH_DIR }}
           QA_ARTIFACTS_DIR: ${{ env.QA_ARTIFACTS_DIR }}
+          QA_VERDICT_FILE: ${{ env.QA_VERDICT_FILE }}
           QA_TOOLS_DIR: ${{ env.QA_TOOLS_DIR }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -326,12 +331,15 @@ jobs:
             This check is a MERGE GATE. After verifying, decide a single verdict and
             make it your FINAL action — run exactly one of these shell commands, and
             write nothing else to that file:
-              - `echo PASS > qa-verdict.txt`  — every acceptance criterion you could
+              - `echo PASS > "$QA_VERDICT_FILE"`  — every acceptance criterion you could
                 exercise behaves as the issue describes (or there was nothing
                 observable to test).
-              - `echo BLOCK > qa-verdict.txt` — at least one acceptance criterion does
+              - `echo BLOCK > "$QA_VERDICT_FILE"` — at least one acceptance criterion does
                 not hold up against the running app. When genuinely in doubt after
                 retrying once, choose BLOCK.
+            Use `$QA_VERDICT_FILE` exactly as written: it is an absolute path, and the
+            gate reads only that path. A relative `qa-verdict.txt` written while your
+            shell is in `backend/` or `frontend/` is never seen and blocks the merge.
             That verdict file is the ONLY file you may create outside $QA_SCRATCH_DIR
             and $QA_ARTIFACTS_DIR; never edit repo source.
           # Same reasoning as agent-implement.yml: the real security boundary is the
@@ -358,12 +366,13 @@ jobs:
         env:
           AGENT_OUTCOME: ${{ steps.qa.outcome }}
         run: |
-          if [ ! -f qa-verdict.txt ]; then
+          verdict_file="${QA_VERDICT_FILE:-qa-verdict.txt}"
+          if [ ! -f "${verdict_file}" ]; then
             echo "verdict=ERROR" >> "$GITHUB_OUTPUT"
             echo "::error::Tester produced no verdict (agent outcome: ${AGENT_OUTCOME}). Blocking merge (fail-closed)."
             exit 1
           fi
-          verdict="$(tr -d '[:space:]' < qa-verdict.txt)"
+          verdict="$(tr -d '[:space:]' < "${verdict_file}")"
           echo "verdict=${verdict}" >> "$GITHUB_OUTPUT"
           if [ "${verdict}" = "PASS" ]; then
             echo "QA verdict: PASS — merge gate is green."
