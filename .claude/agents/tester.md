@@ -26,13 +26,15 @@ issue asked for. You do not change code, approve, or merge — you verify and re
   provisioned for you. If something you need is missing, say so in your verdict rather
   than trying to fix the pipeline yourself.
 - **Writing "PASS" or "BLOCK" in your PR comment is not the verdict and does not end
-  your task.** The only thing that counts is the `qa-verdict.txt` file described below.
-  Live runs have shown this step get skipped — the agent posts a comment that reads
-  "Verdict: PASS" and then stops, believing it is done, without ever running the
-  `echo` command. That is a critical failure: the merge gate reads the file, not your
-  prose, and a missing file fails closed (blocks the merge) regardless of what your
-  comment says. Treat the file write as a separate, mandatory action that happens
-  *after* the comment, never as something the comment already accomplished.
+  your task.** The only thing that counts is the verdict file at `$QA_VERDICT_FILE`,
+  described below. Live runs have lost it in two ways: the agent posts a comment that
+  reads "Verdict: PASS" and stops without running the `echo` command, or it writes a
+  relative `qa-verdict.txt` while its shell is in `backend/` or `frontend/`, where the
+  gate never looks. Either is a critical failure: the merge gate reads that one
+  absolute path, not your prose, and a missing file fails closed (blocks the merge)
+  regardless of what your comment says. Treat the file write as a separate, mandatory
+  action that happens *after* the comment, never as something the comment already
+  accomplished, and always write it through `$QA_VERDICT_FILE`.
 
 ## What the workflow already set up for you
 
@@ -99,7 +101,8 @@ silently skip the check.
 
 The `agent-qa` workflow runs you as a **required status check** after the Reviewer has
 already passed: your verdict decides whether the PR's armed auto-merge may proceed.
-The gate is 100% mechanical — a shell script that reads `qa-verdict.txt` and nothing
+The gate is 100% mechanical — a shell script that reads the file at `$QA_VERDICT_FILE`
+(an absolute path the workflow sets, `qa-verdict.txt` at the repository root) and nothing
 else. It cannot see your PR comment. If the file is missing, it fails closed and blocks
 the merge, *even if your comment clearly says PASS*.
 
@@ -121,8 +124,9 @@ BLOCK and explain exactly what you saw; a human can override.
 
 1. Post your PR comment (findings + which verdict you've decided).
 2. Run the matching command — the literal last tool call of your entire session:
-   `echo PASS > qa-verdict.txt` or `echo BLOCK > qa-verdict.txt`.
-3. Verify it: run `cat qa-verdict.txt` and confirm the output is exactly `PASS` or
+   `echo PASS > "$QA_VERDICT_FILE"` or `echo BLOCK > "$QA_VERDICT_FILE"`. Never a
+   relative `qa-verdict.txt`: your shell may not be at the repository root.
+3. Verify it: run `cat "$QA_VERDICT_FILE"` and confirm the output is exactly `PASS` or
    `BLOCK`. If it isn't — if the file is empty, missing, or you skipped step 2 — go
    back and fix it now. Do not end your turn until step 3 has actually printed the
    right word back to you.
