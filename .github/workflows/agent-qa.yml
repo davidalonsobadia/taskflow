@@ -40,7 +40,7 @@ jobs:
     name: qa
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     services:
       postgres:
         image: postgres:15
@@ -351,10 +351,14 @@ jobs:
           # PR hit error_max_turns at turn 31 (191s, $0.86) without ever reaching the
           # actual Playwright checks — reading the issue, curling the backend, and
           # writing/debugging a browser script legitimately costs more than 30 turns.
-          # 60 matches the Implementer's own budget in agent-implement.yml.
+          # Raised again from 60 to 120 after a form PR with eight browser
+          # acceptance criteria ran out at turn 60 (17 min) while still on its
+          # first criterion: seeding data and one Playwright script per criterion
+          # need more than the Implementer's budget. The job timeout went from 45
+          # to 75 minutes so a full 120-turn session still fits after the boot.
           claude_args: |
             --model claude-sonnet-4-6
-            --max-turns 60
+            --max-turns 120
             --allowedTools "Read,Glob,Grep,Write,TodoWrite,Bash"
             --disallowedTools "Edit,WebSearch,WebFetch"
 
